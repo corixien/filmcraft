@@ -374,7 +374,7 @@ fn export_and_import_go_through_host_services() {
     assert!(s2.execute("presets.import", json!({"path": "/exports/missing.prfpset"})).is_err());
 }
 
-const SAMPLE_PRFPSET_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+pub(crate) const SAMPLE_PRFPSET_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <PremiereData Version="3">
 	<Tree ObjectID="1">
 		<RootBin ObjectRef="2"/>

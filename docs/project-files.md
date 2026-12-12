@@ -566,6 +566,9 @@ are recorded as this build reads their files.
 | `media.autoRelink {from, to}` / `{folder}` | batch relink: a folder-prefix remap, or a search of a folder tree |
 | `media.collect {mode?=copy\|move, folder?, items?, save?=true}` | copies (or moves, deleting the originals) the file media into `<project folder>/footage` (or `folder`), links the items to the copies like `media.relink`, then saves, so the project keeps relative paths; skips offline media and image sequences |
 | `file.saveAsProjectFolder {name?, parent?, collect?=none\|copy\|move}` | saves to `<parent>/<name>/<name>.fcproj` (default parent `Documents/FilmCraft`) with `exports` and `notes` beside it, optionally collecting the media; refuses to overwrite a project. The first Save of an unsaved project in the window does this |
+| `presets.installPack {path\|url, name?, replace?=false}` | installs a preset pack (`.prfpset`/`.json` file, folder or ZIP; `url` must be https, fetched with curl) as a folder in the preset library; `replace` updates an installed pack |
+| `presets.packs` / `presets.removePack {name}` | the installed packs with their presets / delete a pack's folder |
+| `presets.applyAtCut {preset?, outPreset?, inPreset?, time?, track?, adjustment?, adjustmentSeconds?}` | applies presets at the cut under the playhead: the outgoing clip gets `outPreset`, the incoming `inPreset` (`preset` for both), or an adjustment layer over the cut gets `preset` |
 | `media.search {folder, item?, exactName?=true}` | ranked candidates with `ok`, `identityMatch`, `problems` |
 | `media.replaceFootage {item, path}` | force relink (Replace Footage); still checks Script marks |
 | `media.offlineAll` | close the dialog and leave the rest offline |

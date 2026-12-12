@@ -253,6 +253,11 @@ impl PresetLibrary {
         self.library.iter().find(|(_, f)| f.names.iter().any(|n| n == name)).map(|(path, _)| path.as_str())
     }
 
+    /// The library files and the preset names each contributed (pack management reads this).
+    pub fn library_entries(&self) -> Vec<(String, Vec<String>)> {
+        self.library.iter().map(|(path, f)| (path.clone(), f.names.clone())).collect()
+    }
+
     pub fn is_library_preset(&self, name: &str) -> bool {
         self.source_of(name).is_some()
     }

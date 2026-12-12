@@ -220,6 +220,9 @@ fn menu(app: &mut FilmcraftApp, ui: &mut egui::Ui, response: &egui::Response, ki
         RowKind::Lumetri(name) => menu_item(ui, &mut action, tl!("Apply to Selected Clips"), "effects.presetMenu.apply", "lumetri.applyPreset", name),
         RowKind::Preset(name) => {
             menu_item(ui, &mut action, tl!("Apply to Selected Clips"), "effects.presetMenu.apply", "presets.apply", name);
+            menu_item(ui, &mut action, tl!("Apply to Both Clips at the Cut (Playhead)"), "effects.presetMenu.atCut", "presets.applyAtCut", name);
+            menu_item(ui, &mut action, tl!("Apply to Outgoing Clip at the Cut"), "effects.presetMenu.atCutOut", "presets.applyAtCutOut", name);
+            menu_item(ui, &mut action, tl!("Apply to Incoming Clip at the Cut"), "effects.presetMenu.atCutIn", "presets.applyAtCutIn", name);
             let source = app.session.presets.source_of(name).map(str::to_owned);
             let builtin = app.session.presets.all().iter().find(|p| p.name == *name).is_some_and(|p| p.builtin);
             if let Some(path) = &source {
@@ -231,10 +234,12 @@ fn menu(app: &mut FilmcraftApp, ui: &mut egui::Ui, response: &egui::Response, ki
             menu_item(ui, &mut action, tl!("Export Preset…"), "effects.presetMenu.export", "presets.export", name);
             menu_item(ui, &mut action, tl!("Open Presets Folder"), "effects.presetMenu.open", "presets.revealFolder", "");
             menu_item(ui, &mut action, tl!("Import Presets…"), "effects.presetMenu.import", "presets.import", "");
+            menu_item(ui, &mut action, tl!("Install Preset Pack…"), "effects.presetMenu.installPack", "presets.installPack", "");
             menu_item(ui, &mut action, tl!("Scan Presets Folder"), "effects.presetMenu.scan", "presets.scan", "");
         }
         RowKind::Folder(_, true) => {
             menu_item(ui, &mut action, tl!("Import Presets…"), "effects.presetMenu.import", "presets.import", "");
+            menu_item(ui, &mut action, tl!("Install Preset Pack…"), "effects.presetMenu.installPack", "presets.installPack", "");
             menu_item(ui, &mut action, tl!("Open Presets Folder"), "effects.presetMenu.open", "presets.revealFolder", "");
             menu_item(ui, &mut action, tl!("Scan Presets Folder"), "effects.presetMenu.scan", "presets.scan", "");
         }
@@ -338,7 +343,7 @@ fn list(app: &mut FilmcraftApp, ui: &mut egui::Ui, filter: &str) {
                 }
             }
             if let RowKind::Action(cmd) = &row.kind {
-                let glyph = if cmd == "presets.import" { "import" } else { "refresh" };
+                let glyph = if cmd == "presets.import" || cmd.starts_with("presets.installPack") { "import" } else { "refresh" };
                 item = item.icon(IconSpec::svg(IconId::new(glyph)));
             }
             if matches!(row.kind, RowKind::Effect(_)) {

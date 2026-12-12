@@ -28,6 +28,12 @@ Every project lives in its own folder: `<name>/<name>.fcproj`, with `exports/`, 
 - `media.collect {mode?: copy|move, folder?, items?, save?}` copies (default) or moves the media a project uses into `footage/` and links the items to the copies; it saves the project so the new paths are kept. Skips offline media and image sequences, and reports `copied`, `skipped`, `failed`. `move` deletes the originals: only do it when the user asked for it, and say so first.
 - Big files take time; tell the user before collecting many gigabytes.
 
+## Preset packs (Premiere `.prfpset` transition and effect packs)
+
+- `presets.installPack {path|url, name?, replace?}` installs a pack from a file, a folder, a ZIP archive or an https address (downloaded with curl; show the user the address first and only fetch what they named). `presets.packs` lists packs and their presets, `presets.removePack {name}` removes one, and installing again with `replace: true` updates it. Only preset files are taken from a pack.
+- `presets.list` shows the presets. `presets.apply {preset, clips?}` applies one to clips; `presets.applyAtCut {preset | outPreset, inPreset, time?, track?, adjustment?}` applies at the cut under the playhead (or at `time`): the outgoing clip gets `outPreset`, the incoming one `inPreset`, or `preset` for both; `adjustment: true` lays an adjustment layer over the cut instead.
+- Seamless-transition packs usually come as an "Out" and an "In" preset per transition: apply the Out preset to the outgoing clip and the In preset to the incoming clip. Presets that need effects FilmCraft lacks are skipped; the install result says how many.
+
 ## Files
 
 The folder you run in is the open project's folder. Put notes, scripts and exports there. FilmCraft's own project file stays untouched except through `file.save`.

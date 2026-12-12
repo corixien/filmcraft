@@ -22,6 +22,7 @@ pub const SKILLS: &[(&str, &str)] = &[
     ("filmcraft-color-and-look", include_str!("../assets/skills/filmcraft-color-and-look/SKILL.md")),
     ("filmcraft-transitions", include_str!("../assets/skills/filmcraft-transitions/SKILL.md")),
     ("filmcraft-captions-and-delivery", include_str!("../assets/skills/filmcraft-captions-and-delivery/SKILL.md")),
+    ("filmcraft-preset-packs", include_str!("../assets/skills/filmcraft-preset-packs/SKILL.md")),
 ];
 
 /// The folder for the user's own additions: `<config>/claude`.

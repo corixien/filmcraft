@@ -76,14 +76,90 @@ pub(super) fn preset_rows(app: &FilmcraftApp, filter: &str) -> Vec<super::effect
     if filter.is_empty() {
         rows.push(Row::leaf(RowKind::Action("presets.import".into()), tl!("Import Presets…").into(), 1));
         rows.push(Row::leaf(RowKind::Action("presets.scan".into()), tl!("Scan Presets Folder").into(), 1));
+        rows.push(Row::leaf(RowKind::Action("presets.installPack".into()), tl!("Install Preset Pack…").into(), 1));
+        rows.push(Row::leaf(RowKind::Action("presets.installPackFolder".into()), tl!("Install Preset Pack from Folder…").into(), 1));
+        for pack in installed_packs(app) {
+            rows.push(Row::leaf(RowKind::Action(format!("presets.removePack:{pack}")), tlf!("Remove Pack “{name}”", name = pack), 1));
+        }
     }
     append(&mut rows, &tree, &presets, app, filter, "", 1);
     rows
 }
 
+/// The names of the installed preset packs: the entries of the library folder.
+fn installed_packs(app: &FilmcraftApp) -> Vec<String> {
+    let Some(dir) = app.session.presets.library_dir() else { return Vec::new() };
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.flatten()
+                .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| !n.starts_with('.'))
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort_by_key(|n| n.to_lowercase());
+    names
+}
+
+/// The status line after a pack was installed.
+fn installed_status(app: &mut FilmcraftApp, result: Result<serde_json::Value, String>) {
+    app.ui.status = match result {
+        Ok(v) => {
+            if !app.ui.expanded_fx.contains(&"Presets".to_string()) {
+                app.ui.expanded_fx.push("Presets".to_string());
+            }
+            let n = v["presets"].as_array().map_or(0, Vec::len);
+            let skipped = v["scan"]["skipped"].as_u64().unwrap_or(0);
+            let pack = v["pack"].as_str().unwrap_or_default().to_string();
+            if skipped > 0 {
+                tlf!("Installed pack “{pack}”: {n} preset(s), {skipped} need effects FilmCraft does not have", pack = pack, n = n, skipped = skipped)
+            } else {
+                tlf!("Installed pack “{pack}”: {n} preset(s)", pack = pack, n = n)
+            }
+        }
+        Err(e) => e,
+    };
+}
+
 /// Run a Presets-bin action.
 pub fn run(app: &mut FilmcraftApp, ctx: &egui::Context, cmd: &str, name: &str) {
+    if let Some(pack) = cmd.strip_prefix("presets.removePack:") {
+        app.ui.status = match app.session.execute("presets.removePack", json!({"name": pack})) {
+            Ok(_) => tlf!("Removed pack “{name}”", name = pack),
+            Err(e) => e.to_string(),
+        };
+        return;
+    }
     match cmd {
+        "presets.applyAtCut" | "presets.applyAtCutOut" | "presets.applyAtCutIn" => {
+            let key = match cmd {
+                "presets.applyAtCutOut" => "outPreset",
+                "presets.applyAtCutIn" => "inPreset",
+                _ => "preset",
+            };
+            if let Err(e) = app.session.execute("presets.applyAtCut", json!({ key: name })) {
+                app.ui.status = e.to_string();
+            }
+        }
+        "presets.installPack" => {
+            let request = PickRequest::open("effectPacks").filter(tl!("Preset packs"), &["prfpset", "json", "zip"]);
+            app.pick_ui(request, |app, picked| {
+                let Picked::Paths(paths) = picked else { return };
+                let Some(path) = paths.first() else { return };
+                let result = app.session.execute("presets.installPack", json!({"path": path.to_string_lossy(), "replace": true})).map_err(|e| e.to_string());
+                installed_status(app, result);
+            });
+        }
+        "presets.installPackFolder" => {
+            let request = PickRequest::folder("effectPacks");
+            app.pick_ui(request, |app, picked| {
+                let Picked::Paths(paths) = picked else { return };
+                let Some(path) = paths.first() else { return };
+                let result = app.session.execute("presets.installPack", json!({"path": path.to_string_lossy(), "replace": true})).map_err(|e| e.to_string());
+                installed_status(app, result);
+            });
+        }
         "presets.apply" => {
             if let Err(e) = app.session.execute(cmd, json!({"preset": name})) {
                 app.ui.status = e.to_string();
