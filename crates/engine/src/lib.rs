@@ -34,6 +34,7 @@ pub mod media_browser;
 pub mod media_pool;
 
 use media_pool::OfflineChange;
+pub mod collect;
 #[cfg(not(target_arch = "wasm32"))]
 mod media_queue;
 pub mod media_watch;
@@ -1726,6 +1727,8 @@ mod avi_import_tests;
 mod clip_mismatch_tests;
 #[cfg(test)]
 mod clip_ops_tests;
+#[cfg(test)]
+mod collect_tests;
 #[cfg(test)]
 mod color_tests;
 #[cfg(test)]

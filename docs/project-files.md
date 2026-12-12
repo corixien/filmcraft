@@ -564,6 +564,8 @@ are recorded as this build reads their files.
 | `media.linkMedia` | File ▸ Link Media… (rescans; the UI opens the dialog when an item is missing or offline, else its status line says all media is online and how many proxy files are missing or out of date) |
 | `media.relink {item, path, force?, confirmScriptSameFootage?, relinkOthers?=true, alignTimecode?, match?}` | check, link, then the others |
 | `media.autoRelink {from, to}` / `{folder}` | batch relink: a folder-prefix remap, or a search of a folder tree |
+| `media.collect {mode?=copy\|move, folder?, items?, save?=true}` | copies (or moves, deleting the originals) the file media into `<project folder>/footage` (or `folder`), links the items to the copies like `media.relink`, then saves, so the project keeps relative paths; skips offline media and image sequences |
+| `file.saveAsProjectFolder {name?, parent?, collect?=none\|copy\|move}` | saves to `<parent>/<name>/<name>.fcproj` (default parent `Documents/FilmCraft`) with `exports` and `notes` beside it, optionally collecting the media; refuses to overwrite a project. The first Save of an unsaved project in the window does this |
 | `media.search {folder, item?, exactName?=true}` | ranked candidates with `ok`, `identityMatch`, `problems` |
 | `media.replaceFootage {item, path}` | force relink (Replace Footage); still checks Script marks |
 | `media.offlineAll` | close the dialog and leave the rest offline |

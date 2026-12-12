@@ -11,6 +11,24 @@ fn picked_paths(picked: &Picked) -> Vec<String> {
     }
 }
 
+/// What a save runs: the first save of a project, picked as `<folder>/<name>.fcproj` outside a folder
+/// named `<name>`, makes that folder (`file.saveAsProjectFolder`, with `exports` and `notes` in it);
+/// anything else saves where it was picked. The web host keeps its flat files.
+fn save_target(first_save: bool, cmd: &'static str, path: &str) -> (&'static str, Value) {
+    #[cfg(not(target_arch = "wasm32"))]
+    if first_save && cmd == "file.saveAs" {
+        let p = std::path::Path::new(path);
+        if let (Some(stem), Some(parent)) = (p.file_stem(), p.parent()) {
+            let own_folder = parent.file_name().is_some_and(|n| n.eq_ignore_ascii_case(stem));
+            if !own_folder {
+                return ("file.saveAsProjectFolder", json!({"name": stem.to_string_lossy(), "parent": parent.to_string_lossy()}));
+            }
+        }
+    }
+    let _ = first_save;
+    (cmd, json!({"path": path}))
+}
+
 /// A continuation's result: an error goes to the status line, a value is dropped.
 fn report(app: &mut FilmcraftApp, result: Result<Value, String>) {
     if let Err(e) = result {
@@ -147,11 +165,21 @@ impl FilmcraftApp {
                 let suggested =
                     if id == "file.saveCopy" { format!("{} copy.fcproj", self.session.project.name) } else { format!("{}.fcproj", self.session.project.name) };
                 let cmd = if id == "file.saveCopy" { "file.saveCopy" } else { "file.saveAs" };
-                let request =
+                let mut request =
                     PickRequest::save("project").filter(tl!("FilmCraft Project"), &["fcproj"]).file_name(suggested).suggested_extension("fcproj").save_as(true);
+                // A project saved for the first time gets a folder of its own (see `save_target`).
+                let first_save = id != "file.saveCopy" && self.session.path.is_none();
+                #[cfg(not(target_arch = "wasm32"))]
+                if first_save {
+                    let parent = filmcraft_engine::collect::default_parent();
+                    let _ = std::fs::create_dir_all(&parent);
+                    request = request.default_directory(parent);
+                }
                 self.pick_save(ctx, request, "/projects", move |app, picked| {
                     let Some(path) = picked_paths(&picked).into_iter().next() else { return };
-                    let r = app.session.execute(cmd, json!({"path": path})).map_err(|e| e.to_string());
+                    let (run, params) = save_target(first_save, cmd, &path);
+                    let r = app.session.execute(run, params).map_err(|e| e.to_string());
+                    let path = r.as_ref().ok().and_then(|v| v.get("path")).and_then(Value::as_str).map_or(path, str::to_string);
                     match &r {
                         Ok(_) => crate::menus::saved_status(app, cmd, &path),
                         Err(e) => app.ui.status = e.clone(),

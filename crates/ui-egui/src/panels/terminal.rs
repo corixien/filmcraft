@@ -106,13 +106,29 @@ mod native {
     /// The folder Claude Code starts in: the open project's folder; for a project that is not saved yet,
     /// `Documents/FilmCraft/Claude` (made on first use), never the whole home folder.
     fn project_dir(path: Option<&str>) -> PathBuf {
-        let saved = path.and_then(|p| std::path::Path::new(p).parent().map(std::path::Path::to_path_buf)).filter(|p| p.is_dir());
+        // A project saved loose in a shared folder (Documents, Desktop, ...) is no project folder: Claude Code
+        // must not roam through everything in there.
+        let saved = path.and_then(|p| std::path::Path::new(p).parent().map(std::path::Path::to_path_buf)).filter(|p| p.is_dir() && !is_shared_folder(p));
         saved.unwrap_or_else(|| {
             let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
             let dir = home.join("Documents").join("FilmCraft").join("Claude");
             let _ = std::fs::create_dir_all(&dir);
             if dir.is_dir() { dir } else { home }
         })
+    }
+
+    /// Whether `dir` is a folder every kind of file lands in: the home folder, its Documents, Desktop,
+    /// Downloads, Videos, Movies or Music, or the root of a drive.
+    fn is_shared_folder(dir: &std::path::Path) -> bool {
+        let norm = |p: &std::path::Path| p.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase();
+        if dir.parent().is_none() {
+            return true;
+        }
+        let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(PathBuf::from) else { return false };
+        let dir = norm(dir);
+        [None, Some("Documents"), Some("Desktop"), Some("Downloads"), Some("Videos"), Some("Movies"), Some("Music"), Some("Pictures")]
+            .into_iter()
+            .any(|sub| dir == norm(&sub.map_or_else(|| home.clone(), |s| home.join(s))))
     }
 
     fn filmcraft_cli() -> Option<PathBuf> {
