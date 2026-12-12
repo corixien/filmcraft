@@ -57,6 +57,12 @@ impl State {
     }
 }
 
+/// Settings ▸ AI Integrations: the switches for the MCP servers Claude Code gets in the Terminal.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn mcp_settings(app: &FilmcraftApp, ui: &mut egui::Ui) {
+    native::mcp_settings(app, ui);
+}
+
 /// Draws the Terminal panel.
 pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: egui::Rect) {
     #[cfg(not(target_arch = "wasm32"))]
@@ -74,7 +80,7 @@ mod native {
     use std::sync::Arc;
 
     use egui::{Align2, Color32, FontId, Key, Modifiers, Rect, Sense, Stroke, StrokeKind, vec2};
-    use filmcraft_terminal::{Session, Snapshot, Theme, claude};
+    use filmcraft_terminal::{Session, Snapshot, Theme, claude, setup};
     use serde_json::json;
 
     use crate::FilmcraftApp;
@@ -91,6 +97,8 @@ mod native {
         stale: bool,
         /// Whether the screen colours are the dark ones.
         dark: bool,
+        /// The Claude Code conversation this session runs (kept beside the saved project).
+        claude_id: String,
         /// Wheel movement not yet worth a whole line.
         scroll_rest: f32,
     }
@@ -158,7 +166,19 @@ mod native {
         let data_dir = app.session.prefs_path.as_ref().and_then(|p| p.parent()).map(std::path::Path::to_path_buf);
         let session_file = claude::session_file();
         let _ = claude::write_session_info(&session_file, &session_info(app, &dir));
-        let opts = claude::Options { filmcraft_cli: cli, project_dir: dir.clone(), data_dir, extra_mcp: Vec::new(), session_file: session_file.clone() };
+        let config_dir = app.session.prefs_path.as_ref().and_then(|p| p.parent()).map(std::path::Path::to_path_buf);
+        // A saved project reopens its own conversation; an unsaved one starts a new one.
+        let claude_id = started_for.as_deref().and_then(|p| setup::read_session_id(std::path::Path::new(p))).unwrap_or_else(setup::new_session_id);
+        let extra_mcp = config_dir.as_deref().map(|c| setup::selected_mcp(c, &dir)).unwrap_or_default();
+        let opts = claude::Options {
+            filmcraft_cli: cli,
+            project_dir: dir.clone(),
+            data_dir,
+            extra_mcp,
+            session_file: session_file.clone(),
+            config_dir,
+            session_id: Some(claude_id.clone()),
+        };
         let launch = match claude::launch(&opts) {
             Ok(launch) => launch,
             Err(e) => {
@@ -169,10 +189,50 @@ mod native {
         let repaint = ctx.clone();
         match Session::spawn(&launch, Theme::for_mode(dark), 100, 30, Arc::new(move || repaint.request_repaint())) {
             Ok(session) => {
-                app.terminal.live =
-                    Some(Live { session, project_dir: dir, started_for, session_file, snap: Snapshot::default(), stale: true, dark, scroll_rest: 0.0 });
+                app.terminal.live = Some(Live {
+                    session,
+                    project_dir: dir,
+                    started_for,
+                    session_file,
+                    snap: Snapshot::default(),
+                    stale: true,
+                    dark,
+                    claude_id,
+                    scroll_rest: 0.0,
+                });
+                remember_session(app);
             }
             Err(e) => app.terminal.error = Some(e),
+        }
+    }
+
+    /// Saves the running conversation's id beside the open project, so the project reopens it.
+    fn remember_session(app: &FilmcraftApp) {
+        if let (Some(live), Some(path)) = (&app.terminal.live, &app.session.path) {
+            let _ = setup::write_session_id(std::path::Path::new(path), &live.claude_id);
+        }
+    }
+
+    /// Settings ▸ AI Integrations: which of the user's other MCP servers Claude Code in the Terminal gets
+    /// (FilmCraft's own is always on). The choice is saved at once and applies at the next Restart.
+    pub(super) fn mcp_settings(app: &FilmcraftApp, ui: &mut egui::Ui) {
+        let Some(config) = app.session.prefs_path.as_ref().and_then(|p| p.parent()).map(std::path::Path::to_path_buf) else { return };
+        ui.separator();
+        ui.strong(tl!("Claude Code in the Terminal: MCP servers"));
+        ui.weak(tl!("FilmCraft's own server is always on. These are your other servers; all are off until you switch them on. Press Restart in the Terminal panel to apply."));
+        let folder = app.terminal.live.as_ref().map(|l| l.project_dir.clone()).unwrap_or_else(|| project_dir(app.session.path.as_deref()));
+        let servers = setup::available_mcp(&folder);
+        if servers.is_empty() {
+            ui.weak(tl!("No other MCP servers were found in your Claude Code settings."));
+            return;
+        }
+        let enabled = setup::enabled_mcp(&config);
+        for server in servers {
+            let mut on = enabled.contains(&server.name);
+            let label = format!("{}  ·  {}", server.name, server.summary());
+            if ui.checkbox(&mut on, label).changed() {
+                let _ = setup::set_mcp_enabled(&config, &server.name, on);
+            }
         }
     }
 
@@ -187,7 +247,19 @@ mod native {
             let _ = claude::write_session_info(&live.session_file, &info);
         }
         let mut restart = false;
-        let moved = app.terminal.live.as_ref().is_some_and(|l| l.started_for != app.session.path && app.session.path.is_some());
+        // A project opened or closed: Claude Code goes back to that project's own conversation. A project
+        // saved for the first time keeps the conversation it has and just remembers it.
+        if let Some(live) = app.terminal.live.as_mut()
+            && live.started_for != app.session.path
+        {
+            if live.started_for.is_none() && app.session.path.is_some() {
+                live.started_for = app.session.path.clone();
+                remember_session(app);
+            } else {
+                restart = true;
+            }
+        }
+        let moved = false;
         let link = app.agents.status().port;
         ui.horizontal(|ui| {
             ui.label(tl!("Claude Code"));

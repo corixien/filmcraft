@@ -7,6 +7,7 @@
 //! characters, so a frontend only has to draw it and send keys back with [`Session::write`].
 
 pub mod claude;
+pub mod setup;
 
 use std::collections::HashMap;
 use std::path::PathBuf;

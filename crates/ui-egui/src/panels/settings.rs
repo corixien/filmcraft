@@ -977,6 +977,7 @@ impl SettingsModel<'_> {
             }
             changed = true;
         }
+        super::terminal::mcp_settings(self.app, ui);
         // Typed, picked or reset by control input (`ui.click`, `ui.type`, `ui.key`): an agent's change.
         if changed && self.app.synthetic_pass {
             self.draft.agents_by_control = true;

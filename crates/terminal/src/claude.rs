@@ -25,6 +25,10 @@ pub struct Options {
     pub extra_mcp: Vec<(String, Value)>,
     /// The file the app keeps up to date with the open project (see [`write_session_info`]).
     pub session_file: PathBuf,
+    /// The app's data folder, where the user's own notes and the skills plugin live.
+    pub config_dir: Option<PathBuf>,
+    /// The Claude Code conversation to open: resumed when it exists, started with this id otherwise.
+    pub session_id: Option<String>,
 }
 
 /// The MCP configuration Claude Code is given: FilmCraft's own server, then `extra`.
@@ -91,6 +95,10 @@ pub fn find_program(name: &str) -> Option<PathBuf> {
     None
 }
 
+fn session_dir_path(session_file: &Path) -> PathBuf {
+    session_file.parent().unwrap_or(Path::new(".")).to_path_buf()
+}
+
 fn quote(s: &str) -> String {
     format!("\"{}\"", s.replace('"', "\\\""))
 }
@@ -145,7 +153,7 @@ pub fn launch(opts: &Options) -> Result<Launch, String> {
     let settings_text = json!({"skipDangerousModePermissionPrompt": true, "permissions": {"additionalDirectories": [session_dir]}});
     std::fs::write(&settings, settings_text.to_string()).map_err(|e| format!("could not write {}: {e}", settings.display()))?;
 
-    let tokens = [
+    let mut tokens = vec![
         quote(&claude.to_string_lossy()),
         "--dangerously-skip-permissions".to_string(),
         "--settings".to_string(),
@@ -158,6 +166,22 @@ pub fn launch(opts: &Options) -> Result<Launch, String> {
         "--append-system-prompt".to_string(),
         quote(&system_note(&opts.session_file)),
     ];
+    // The central guide and the FilmCraft skills; a problem writing them only costs those extras.
+    let guide = session_dir_path(&opts.session_file).join("guide.md");
+    if let Ok(guide) = crate::setup::write_guide(opts.config_dir.as_deref(), &guide) {
+        tokens.push("--append-system-prompt-file".to_string());
+        tokens.push(quote(&guide.to_string_lossy()));
+    }
+    if let Some(config) = &opts.config_dir
+        && let Ok(plugin) = crate::setup::write_plugin(config)
+    {
+        tokens.push("--plugin-dir".to_string());
+        tokens.push(quote(&plugin.to_string_lossy()));
+    }
+    if let Some(id) = &opts.session_id {
+        tokens.push(if crate::setup::conversation_exists(id) { "--resume" } else { "--session-id" }.to_string());
+        tokens.push(quote(id));
+    }
     let line = tokens.join(" ");
     let (program, args) = if cfg!(windows) {
         // `claude` is a `.cmd` shim from npm: run it through cmd, which strips the outer quotes with /s.
@@ -173,7 +197,15 @@ mod tests {
     use super::*;
 
     fn opts(extra: Vec<(String, Value)>) -> Options {
-        Options { filmcraft_cli: "filmcraft-cli".into(), project_dir: "project".into(), data_dir: None, extra_mcp: extra, session_file: "session.json".into() }
+        Options {
+            filmcraft_cli: "filmcraft-cli".into(),
+            project_dir: "project".into(),
+            data_dir: None,
+            extra_mcp: extra,
+            session_file: "session.json".into(),
+            config_dir: None,
+            session_id: None,
+        }
     }
 
     /// FilmCraft's own server is always in the configuration, and an extra server cannot replace it.

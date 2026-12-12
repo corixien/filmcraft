@@ -83,3 +83,13 @@ Format und Umfang hängen vom konkreten Pack ab → **Beispiel-Packs von dir wer
 - Upstream-Regeln (z. B. "keine Skripte/Webview", Lizenz-Allowlist) gelten für Upstream-PRs, nicht zwingend für den Fork; wir halten uns daran, wo es nichts kostet.
 - Premiere-Packs können Effekte enthalten, die FilmCraft nicht hat → Umfang erst nach Sichtung der echten Packs festlegbar.
 - Release-Build-Zeit und Plattenplatz (`target/` mehrere GB).
+
+## Stand: Terminal-Panel (Claude Code)
+
+- Panel `Terminal` + Workspace "Claude"; Terminal-Bibliothek `crates/terminal` (alacritty_terminal).
+- Claude Code startet im Projektordner, ohne Trust-/Permission-Fragen, mit FilmCraft-MCP (`--strict-mcp-config`).
+- Weitere MCP-Server: Einstellungen > AI Integrations (aus `~/.claude.json` / `.mcp.json`, standardmäßig aus); Auswahl in `<Datenordner>/claude/mcp-enabled.json`.
+- Pro Projekt eine Claude-Unterhaltung: `<projekt>.claude-session.json` neben der Projektdatei (ein unverändertes FilmCraft ignoriert sie). Projektwechsel startet die passende Unterhaltung (`--resume`).
+- Zentrale Anleitung: `crates/terminal/assets/guide.md`; eigene Ergänzungen in `<Datenordner>/claude/CLAUDE.md`.
+- Skills: `crates/terminal/assets/skills/*/SKILL.md`, als Plugin nach `<Datenordner>/claude/plugin` geschrieben (`--plugin-dir`); eigene Skills dort unter `skills/<name>/SKILL.md`.
+- Merge mit Upstream: Änderungen an Upstream-Dateien sind klein (Panel-Registrierung, ein Aufruf in settings.rs); alles andere in neuen Dateien.
