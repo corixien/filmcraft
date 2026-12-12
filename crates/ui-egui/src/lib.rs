@@ -330,6 +330,8 @@ pub struct FilmcraftApp {
     /// Agents in the open window through the ArtCraft Launcher's switch (set by the host).
     #[cfg(not(target_arch = "wasm32"))]
     pub agents: agents::Agents,
+    /// The Terminal panel's session (Claude Code in the project's folder).
+    pub(crate) terminal: panels::terminal::State,
     /// The workspace the dock area shows: `ui.dock` stays the saved source of truth, and this
     /// follows it (`dock_ui::sync_live`). One `Arc` across frames, so an idle pass reads no spec.
     pub(crate) dock_live: Arc<dock::Workspace>,

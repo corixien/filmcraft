@@ -45,6 +45,7 @@ filmcraft-engine = { path = "crates/engine" }
 filmcraft-ui-egui = { path = "crates/ui-egui" }
 filmcraft-automation = { path = "crates/automation" }
 filmcraft-platform = { path = "crates/platform" }
+filmcraft-terminal = { path = "crates/terminal" }
 filmcraft-testkit = { path = "crates/testkit" }
 
 # foundation
@@ -157,6 +158,14 @@ opt-level = 3
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+# Fork: quick optimized build for daily iteration (`cargo build --profile fast-release`);
+# the shipped build stays `release`.
+[profile.fast-release]
+inherits = "release"
+lto = "off"
+codegen-units = 16
+incremental = true
 
 # Keep the complete egui family and native event bridge on reviewed fork commits.
 [patch.crates-io]

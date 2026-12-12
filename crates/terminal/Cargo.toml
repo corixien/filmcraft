@@ -1,0 +1,16 @@
+[package]
+name = "filmcraft-terminal"
+description = "An embeddable terminal: a PTY session (ConPTY on Windows) with VT emulation, and the launcher for the Claude Code panel"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# PTY, event loop and VT emulation (Apache-2.0).
+alacritty_terminal = { version = "0.26", default-features = false }
+serde_json = { workspace = true }
+log = { workspace = true }

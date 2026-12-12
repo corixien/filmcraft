@@ -40,13 +40,15 @@ pub enum PanelKind {
     ReferenceMonitor,
     Timecode,
     ProjectNotes,
+    /// Claude Code (or a shell) connected to this window.
+    Terminal,
     /// An extra bin panel opened from the Project panel, numbered by the panel's own counter; it
     /// is not in `ALL`.
     Bin(u32),
 }
 
 impl PanelKind {
-    pub const ALL: [PanelKind; 29] = [
+    pub const ALL: [PanelKind; 30] = [
         PanelKind::Project,
         PanelKind::MediaBrowser,
         PanelKind::Libraries,
@@ -76,6 +78,7 @@ impl PanelKind {
         PanelKind::ReferenceMonitor,
         PanelKind::Timecode,
         PanelKind::ProjectNotes,
+        PanelKind::Terminal,
     ];
     pub fn title(self) -> &'static str {
         display_name(self.context_name())
@@ -112,6 +115,7 @@ impl PanelKind {
             PanelKind::ReferenceMonitor => "Reference Monitor",
             PanelKind::Timecode => "Timecode",
             PanelKind::ProjectNotes => "Project Notes",
+            PanelKind::Terminal => "Terminal",
             PanelKind::Bin(_) => "Bin",
         }
     }
@@ -181,8 +185,8 @@ pub fn display_name(name: &str) -> &str {
     filmcraft_engine::shortcuts::panel_label(name)
 }
 
-pub const WORKSPACES: [&str; 11] =
-    ["Editing", "Assembly", "Color", "Effects", "Audio", "Captions and Graphics", "Lined Script", "Vertical", "Learning", "Review", "All Panels"];
+pub const WORKSPACES: [&str; 12] =
+    ["Editing", "Assembly", "Color", "Effects", "Audio", "Captions and Graphics", "Lined Script", "Vertical", "Learning", "Review", "All Panels", "Claude"];
 
 /// The user's workspaces file, beside `preferences.json` in the data directory.
 pub const WORKSPACES_FILE: &str = "workspaces.json";
@@ -897,6 +901,12 @@ fn workspace_root(name: &str) -> Node<PanelKind> {
                 bottom_editing(),
             ),
             tabs(&[Program], 0),
+        ),
+        // Claude: the monitors and the timeline on the left, Claude Code connected to this window on the right
+        "Claude" => hsplit(
+            Ratio(0.6),
+            vsplit(Ratio(0.55), hsplit(Ratio(0.35), tabs(&[Project, MediaBrowser, Source, EffectControls, Info], 0), tabs(&[Program], 0)), bottom_editing()),
+            tabs(&[Terminal], 0),
         ),
         "All Panels" => vsplit(
             Ratio(0.5),

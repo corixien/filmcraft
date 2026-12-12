@@ -105,6 +105,7 @@ impl FilmcraftApp {
             thumb_used: HashMap::new(),
             #[cfg(not(target_arch = "wasm32"))]
             agents: Default::default(),
+            terminal: Default::default(),
             control_notice: None,
             control_status: None,
             dock_live: Arc::new(dock::Workspace::new(dock::Layout::default())),
@@ -519,6 +520,8 @@ impl eframe::App for FilmcraftApp {
     /// Under `--control-input-only` the runtime drops the window system's input
     /// (`WindowInput::Dropped`).
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        // The Terminal panel takes its keys first, so typing there never reaches the editor's shortcuts.
+        self.terminal.capture_keys(ctx, raw_input);
         crate::framework::before_input(ctx, self);
         self.native_window_focused = Some(raw_input.focused);
         crate::framework::restore_dropped_paste_press(ctx, raw_input);
