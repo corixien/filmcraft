@@ -338,6 +338,7 @@ pub(super) fn defs() -> Vec<EffectDef> {
                 px("feather", "Feather", 0.0, 1000.0, 200.0),
                 pct("opacity", "Opacity", 100.0),
                 ch("mode", "Blending Mode", SIMPLE_BLEND, 0),
+                ch("link", "Link", &["None", "Size to Magnification", "Size & Feather to Magnification"], 0),
             ],
         ),
         video("spherize", "Spherize", DISTORT, vec![px("radius", "Radius", 0.0, 2500.0, 600.0), pt("center", "Center of Sphere", f64::NAN, f64::NAN)]),

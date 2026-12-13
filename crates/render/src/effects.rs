@@ -255,11 +255,18 @@ pub fn apply(img: &mut Image, e: &EffectInstance, cx: &FxCtx) {
             let hgt = f(e, "height", cx) as f64 * cx.px_scale as f64;
             let wid = (f(e, "width", cx) as f64 * cx.px_scale as f64).max(1.0);
             let dir = (f(e, "direction", cx) as f64).to_radians();
-            let phase = cx.seconds * f(e, "speed", cx) as f64 * std::f64::consts::TAU;
+            let shift = f(e, "phase", cx) as f64 / 360.0 - cx.seconds * f(e, "speed", cx) as f64;
+            let kind = crate::vfx::chv(e, "wave_type");
+            let pinned = crate::vfx::chv(e, "pinning") == 1;
+            let margin = hgt.abs().max(1.0);
+            let (w, h) = (img.w as f64, img.h as f64);
             let (ux, uy) = (dir.sin(), -dir.cos());
             warp(img, |x, y| {
                 let along = x * ux + y * uy;
-                let off = hgt * (along / wid * std::f64::consts::TAU - phase).sin();
+                let mut off = hgt * wave_value(kind, along / wid + shift);
+                if pinned {
+                    off *= (x.min(w - x).min(y).min(h - y) / margin).clamp(0.0, 1.0);
+                }
                 (x - uy * off, y + ux * off)
             });
         }
@@ -886,6 +893,53 @@ pub(crate) fn unsharp_boxes(img: &mut Image, rx: &[u32], ry: &[u32], amount: f32
 
 /// Average of `steps` edge-clamped bilinear taps along (dx, dy), centred on each pixel (no-op
 /// below 2 steps).
+/// One period of a Wave Warp shape per unit of `u`, in −1..1.
+fn wave_value(kind: u32, u: f64) -> f64 {
+    let p = u.rem_euclid(1.0);
+    let half = |p: f64| (1.0 - (4.0 * p - 1.0).powi(2)).max(0.0).sqrt();
+    // A stable pseudo-random value in −1..1 for each step of the noise shapes.
+    let noise = |i: f64| {
+        let mut n = (i as i64 as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        n ^= n >> 29;
+        n = n.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        (n >> 40) as f64 / ((1u64 << 24) - 1) as f64 * 2.0 - 1.0
+    };
+    match kind {
+        1 => {
+            if p < 0.5 {
+                1.0
+            } else {
+                -1.0
+            }
+        }
+        2 => 1.0 - 4.0 * ((p + 0.25).rem_euclid(1.0) - 0.5).abs(),
+        3 => 2.0 * p - 1.0,
+        4 => {
+            if p < 0.5 {
+                half(p)
+            } else {
+                -half(p - 0.5)
+            }
+        }
+        5 => half(p.rem_euclid(0.5)),
+        6 => {
+            if p < 0.5 {
+                1.0 - half(p)
+            } else {
+                half(p - 0.5) - 1.0
+            }
+        }
+        7 => noise((u * 32.0).floor()),
+        8 => {
+            let x = u * 4.0;
+            let t = x - x.floor();
+            let (a, b) = (noise(x.floor()), noise(x.floor() + 1.0));
+            a + (b - a) * t * t * (3.0 - 2.0 * t)
+        }
+        _ => (p * std::f64::consts::TAU).sin(),
+    }
+}
+
 pub(crate) fn directional_taps(img: &mut Image, dx: f32, dy: f32, steps: usize) {
     if steps < 2 {
         return;

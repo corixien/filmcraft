@@ -132,13 +132,14 @@ pub fn run(app: &mut FilmcraftApp, ctx: &egui::Context, cmd: &str, name: &str) {
         return;
     }
     match cmd {
-        "presets.applyAtCut" | "presets.applyAtCutOut" | "presets.applyAtCutIn" => {
+        "presets.applyAtCut" | "presets.applyAtCutLayer" | "presets.applyAtCutOut" | "presets.applyAtCutIn" => {
             let key = match cmd {
                 "presets.applyAtCutOut" => "outPreset",
                 "presets.applyAtCutIn" => "inPreset",
                 _ => "preset",
             };
-            if let Err(e) = app.session.execute("presets.applyAtCut", json!({ key: name })) {
+            // The "clips at the cut" entries mean the clips, even for a preset timed for a layer.
+            if let Err(e) = app.session.execute("presets.applyAtCut", json!({ key: name, "adjustment": cmd == "presets.applyAtCutLayer" })) {
                 app.ui.status = e.to_string();
             }
         }

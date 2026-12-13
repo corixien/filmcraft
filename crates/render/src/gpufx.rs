@@ -405,7 +405,7 @@ impl FxOp {
                 if len < 0.5 {
                     FxOp::DirectionalBlur { dx: 0.0, dy: 0.0, steps: 0 }
                 } else {
-                    let steps = (len.ceil() as usize).clamp(2, 64) as u32;
+                    let steps = (len.ceil() as usize).clamp(2, 128) as u32;
                     FxOp::DirectionalBlur { dx: (dir.sin() as f32) * len, dy: (-dir.cos() as f32) * len, steps }
                 }
             }

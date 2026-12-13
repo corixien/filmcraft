@@ -477,7 +477,7 @@ fn parse_component<'a, 'input>(
         let Some(raw) = RawParam::read(node) else { continue };
         // Known ids that map to nothing on purpose (a duplicate blend-mode control, sampling
         // options Premiere stores but the built-in effect does not expose): ignore silently.
-        if is_adbe && matches!(param_by_premiere_id(effect_id, raw.id), Some("")) {
+        if is_adbe && (matches!(param_by_premiere_id(effect_id, raw.id), Some("")) || is_unused_default(effect_id, &raw)) {
             continue;
         }
         let label = || if raw.name.trim().is_empty() { format!("parameter {}", raw.id) } else { raw.name.trim().to_string() };
@@ -497,6 +497,12 @@ fn parse_component<'a, 'input>(
         }
     }
     Ok((instance, dropped))
+}
+
+/// Controls FilmCraft has no equivalent for, at the value that changes nothing: Magnify's "Scaling"
+/// (Standard) and Wave Warp's "Antialiasing" (Low). Any other value is reported as unsupported.
+fn is_unused_default(effect_id: &str, raw: &RawParam) -> bool {
+    matches!((effect_id, raw.id), ("magnify", 8) | ("wave_warp", 8)) && raw.static_value().and_then(parse_f64) == Some(0.0)
 }
 
 struct RawParam {
@@ -779,10 +785,30 @@ fn param_by_premiere_id(effect_id: &str, id: i32) -> Option<&'static str> {
             _ => return None,
         },
         "wave_warp" => match id {
+            1 => "wave_type",
             2 => "height",
             3 => "width",
             4 => "direction",
             5 => "speed",
+            6 => "pinning",
+            7 => "phase",
+            _ => return None,
+        },
+        "offset" => match id {
+            1 => "shift",
+            2 => "blend",
+            _ => return None,
+        },
+        "magnify" => match id {
+            1 => "center",
+            2 => "size",
+            3 => "magnification",
+            4 => "feather",
+            5 => "opacity",
+            9 => "",
+            10 => "shape",
+            11 => "link",
+            12 => "mode",
             _ => return None,
         },
         "vr_glow" => match id {
@@ -1071,7 +1097,7 @@ fn parse_param(pdef: &ParamDef, effect_id: &str, premiere_id: i32, raw: &RawPara
         }
         ParamKind::Choice(options) => {
             let base = static_text.and_then(parse_f64).unwrap_or_else(|| pdef.default.as_f64().unwrap_or(0.0));
-            let mut choice = choice_index(effect_id, pdef.id, base);
+            let mut choice = choice_index(effect_id, pdef.id, base)?;
             if options.is_empty() || choice as usize >= options.len() {
                 choice = 0;
             }
@@ -1107,21 +1133,34 @@ fn convert_float(effect_id: &str, premiere_id: i32, value: f64) -> f64 {
         // VR Glow shows the luminance threshold as 0..1; FilmCraft stores it as a percentage.
         return (value * 100.0).clamp(0.0, 100.0);
     }
+    if effect_id == "offset" && premiere_id == 2 {
+        // Offset stores "Blend With Original" as 0..1; FilmCraft stores it as a percentage.
+        return (value * 100.0).clamp(0.0, 100.0);
+    }
     value
 }
 
-/// Convert a numeric choice value to a zero-based option index.
-fn choice_index(effect_id: &str, param: &str, value: f64) -> u32 {
+/// Convert a numeric choice value to a zero-based option index. `None` for a value that FilmCraft's
+/// effect has no option for, so it is reported instead of picking another one.
+fn choice_index(effect_id: &str, param: &str, value: f64) -> Option<u32> {
     if !value.is_finite() || value < 0.0 {
-        return 0;
+        return Some(0);
     }
     let n = value as u32;
+    // Magnify numbers None 0, Normal 1, Add 2, Multiply 3, Screen 4, Overlay 5.
+    if effect_id == "magnify" && param == "mode" {
+        return [0, 0, 1, 3, 2, 4].get(n as usize).copied();
+    }
+    // Wave Warp's other pinning choices are not implemented.
+    if effect_id == "wave_warp" && param == "pinning" && n > 1 {
+        return None;
+    }
     // Premiere's opacity blend-mode enum numbers Normal as 18; the rest of the list is not
     // guaranteed to match FilmCraft's, so only the common default is translated.
     if effect_id == "opacity" && param == "blend" && n == 18 {
-        return 0;
+        return Some(0);
     }
-    n
+    Some(n)
 }
 
 /// Clamp a floating-point value to the specified range, handling non-finite numbers.

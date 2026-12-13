@@ -65,8 +65,9 @@ pub fn corner_pin(img: &mut Image, e: &EffectInstance, cx: &FxCtx) {
 pub fn magnify(img: &mut Image, e: &EffectInstance, cx: &FxCtx) {
     let c = pv(e, "center", cx, img);
     let m = (fv(e, "magnification", cx) / 100.0).max(0.01) as f64;
-    let r = fv(e, "size", cx) * cx.px_scale;
-    let fe = fv(e, "feather", cx) * cx.px_scale;
+    let link = chv(e, "link");
+    let r = fv(e, "size", cx) * cx.px_scale * if link >= 1 { m as f32 } else { 1.0 };
+    let fe = fv(e, "feather", cx) * cx.px_scale * if link == 2 { m as f32 } else { 1.0 };
     let op = fv(e, "opacity", cx) / 100.0;
     let square = chv(e, "shape") == 1;
     let mode = chv(e, "mode");
@@ -237,8 +238,33 @@ pub fn rotate_3d(img: &mut Image, e: &EffectInstance, cx: &FxCtx) {
 pub fn transform_fx(img: &mut Image, e: &EffectInstance, cx: &FxCtx) {
     let fps = cx.frame_rate.max(1.0);
     let angle = fv(e, "shutter_angle", cx);
-    let n = if bv(e, "shutter_override") && angle > 0.5 { 7 } else { 1 };
     let span = (angle as f64 / 360.0) / fps;
+    // Fast moves (a spin in one frame) need more samples than a drift, or they show as separate copies.
+    let n = if bv(e, "shutter_override") && angle > 0.5 {
+        let corners = |k: f64| {
+            let t = cx.t + Tick::from_seconds_f64(k * span);
+            let cx2 = FxCtx {
+                t,
+                px_scale: cx.px_scale,
+                mask_scale: cx.mask_scale,
+                seconds: cx.seconds + k * span,
+                timecode: cx.timecode,
+                clip_name: cx.clip_name,
+                project: cx.project,
+                env: cx.env,
+                frame_rate: cx.frame_rate,
+                working: cx.working,
+            };
+            let m = transform_matrix(img, e, &cx2);
+            [(0.0, 0.0), (img.w as f64, 0.0), (0.0, img.h as f64), (img.w as f64, img.h as f64)]
+                .map(|(x, y)| (m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f))
+        };
+        let (a, mid, b) = (corners(-0.5), corners(0.0), corners(0.5));
+        let travel = (0..4).map(|i| (mid[i].0 - a[i].0).hypot(mid[i].1 - a[i].1) + (b[i].0 - mid[i].0).hypot(b[i].1 - mid[i].1)).fold(0.0, f64::max);
+        ((travel / (8.0 * cx.px_scale.max(0.01) as f64)).ceil() as usize).clamp(7, 48)
+    } else {
+        1
+    };
     motion_blurred(img, n, |im, k| {
         let t = cx.t + Tick::from_seconds_f64(k * span);
         let cx2 = FxCtx {
@@ -253,21 +279,8 @@ pub fn transform_fx(img: &mut Image, e: &EffectInstance, cx: &FxCtx) {
             frame_rate: cx.frame_rate,
             working: cx.working,
         };
-        let anchor = crate::effects::point(e, "anchor", &cx2, im);
-        let pos = crate::effects::point(e, "position", &cx2, im);
-        let sh = crate::effects::f(e, "scale_height", &cx2) as f64 / 100.0;
-        let sw = if crate::effects::b(e, "uniform_scale") { sh } else { crate::effects::f(e, "scale_width", &cx2) as f64 / 100.0 };
-        let rot = crate::effects::f(e, "rotation", &cx2) as f64;
-        let skew = (crate::effects::f(e, "skew", &cx2) as f64).to_radians().tan();
-        let skew_axis = crate::effects::f(e, "skew_axis", &cx2) as f64;
         let op = crate::effects::f(e, "opacity", &cx2) / 100.0;
-        let sk =
-            Affine::rotate_deg(skew_axis).then_apply(&Affine { a: 1.0, b: 0.0, c: skew, d: 1.0, e: 0.0, f: 0.0 }).then_apply(&Affine::rotate_deg(-skew_axis));
-        let m = Affine::translate(pos.x, pos.y)
-            .then_apply(&Affine::rotate_deg(rot))
-            .then_apply(&sk)
-            .then_apply(&Affine::scale(sw, sh))
-            .then_apply(&Affine::translate(-anchor.x, -anchor.y));
+        let m = transform_matrix(im, e, &cx2);
         affine_warp(im, &m);
         if op < 1.0 - 1e-5 {
             im.px.par_chunks_mut(4).for_each(|p| {
@@ -277,6 +290,23 @@ pub fn transform_fx(img: &mut Image, e: &EffectInstance, cx: &FxCtx) {
             });
         }
     });
+}
+
+/// The Transform effect's source-to-output matrix at the context's time.
+fn transform_matrix(im: &Image, e: &EffectInstance, cx: &FxCtx) -> Affine {
+    let anchor = crate::effects::point(e, "anchor", cx, im);
+    let pos = crate::effects::point(e, "position", cx, im);
+    let sh = crate::effects::f(e, "scale_height", cx) as f64 / 100.0;
+    let sw = if crate::effects::b(e, "uniform_scale") { sh } else { crate::effects::f(e, "scale_width", cx) as f64 / 100.0 };
+    let rot = crate::effects::f(e, "rotation", cx) as f64;
+    let skew = (crate::effects::f(e, "skew", cx) as f64).to_radians().tan();
+    let skew_axis = crate::effects::f(e, "skew_axis", cx) as f64;
+    let sk = Affine::rotate_deg(skew_axis).then_apply(&Affine { a: 1.0, b: 0.0, c: skew, d: 1.0, e: 0.0, f: 0.0 }).then_apply(&Affine::rotate_deg(-skew_axis));
+    Affine::translate(pos.x, pos.y)
+        .then_apply(&Affine::rotate_deg(rot))
+        .then_apply(&sk)
+        .then_apply(&Affine::scale(sw, sh))
+        .then_apply(&Affine::translate(-anchor.x, -anchor.y))
 }
 
 /// Grow / Shrink: scale animated across the clip from Scale From to Scale To.

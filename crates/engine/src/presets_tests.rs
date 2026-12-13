@@ -701,3 +701,33 @@ fn applying_a_preset_with_repeated_layer_uids_is_refused() {
     assert!(err.contains("repeats a layer UID"), "{err}");
     assert_eq!(item(&s, b).effects.iter().find(|e| e.effect == "tint").unwrap().layer.as_ref().map(|l| l.uid), Some(3), "a refused preset changed the clip");
 }
+
+/// Premiere stores some controls in other units and numbering than FilmCraft: a transition pack
+/// must not come in with another look.
+#[test]
+fn prfpset_controls_are_translated_to_filmcrafts_units_and_choices() {
+    let first = |match_name: &str, params: &[(i32, &str)]| {
+        let refs: String = params.iter().map(|(id, _)| format!(r#"<Param ObjectRef="{}"/>"#, 100 + id)).collect();
+        let body: String =
+            params.iter().map(|(id, v)| format!(r#"<P ObjectID="{}"><ParameterID>{id}</ParameterID><CurrentValue>{v}</CurrentValue></P>"#, 100 + id)).collect();
+        let xml = SAMPLE_PRFPSET_XML
+            .replace("ae.adbe black and white", match_name)
+            .replace("<Component Version=\"6\">", &format!("<Component Version=\"6\"><Params>{refs}</Params>"))
+            .replace("</PremiereData>", &format!("{body}</PremiereData>"));
+        let parsed = crate::presets::parse_file_detailed(xml.as_bytes()).unwrap();
+        (parsed.presets[0].effects[0].clone(), parsed.warnings)
+    };
+    let value = |e: &filmcraft_project::EffectInstance, id: &str| e.params.get(id).map(|p| p.value.clone()).unwrap();
+
+    let (offset, _) = first("AE.ADBE Offset", &[(2, "0.5")]);
+    assert!(value(&offset, "blend").as_f64().unwrap() > 1.0, "half, not half a percent");
+
+    let (magnify, warnings) = first("AE.ADBE Magnify", &[(12, "1"), (11, "2"), (8, "0")]);
+    assert_eq!(value(&magnify, "mode"), ParamValue::Choice(0), "Normal, not Add");
+    assert_ne!(value(&magnify, "link"), ParamValue::Choice(0));
+    assert!(warnings.is_empty(), "{warnings:?}");
+
+    let (wave, warnings) = first("AE.ADBE Wave Warp", &[(1, "7"), (6, "5")]);
+    assert_eq!(value(&wave, "wave_type"), ParamValue::Choice(7));
+    assert_eq!(warnings.len(), 1, "a pinning FilmCraft lacks is reported: {warnings:?}");
+}

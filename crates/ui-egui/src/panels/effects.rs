@@ -220,6 +220,14 @@ fn menu(app: &mut FilmcraftApp, ui: &mut egui::Ui, response: &egui::Response, ki
         RowKind::Lumetri(name) => menu_item(ui, &mut action, tl!("Apply to Selected Clips"), "effects.presetMenu.apply", "lumetri.applyPreset", name),
         RowKind::Preset(name) => {
             menu_item(ui, &mut action, tl!("Apply to Selected Clips"), "effects.presetMenu.apply", "presets.apply", name);
+            menu_item(
+                ui,
+                &mut action,
+                tl!("Apply on an Adjustment Layer at the Cut (Playhead)"),
+                "effects.presetMenu.atCutLayer",
+                "presets.applyAtCutLayer",
+                name,
+            );
             menu_item(ui, &mut action, tl!("Apply to Both Clips at the Cut (Playhead)"), "effects.presetMenu.atCut", "presets.applyAtCut", name);
             menu_item(ui, &mut action, tl!("Apply to Outgoing Clip at the Cut"), "effects.presetMenu.atCutOut", "presets.applyAtCutOut", name);
             menu_item(ui, &mut action, tl!("Apply to Incoming Clip at the Cut"), "effects.presetMenu.atCutIn", "presets.applyAtCutIn", name);

@@ -89,3 +89,30 @@ fn a_preset_is_applied_to_the_clips_that_meet_at_a_cut() {
     assert!(has_fx(&s, layer));
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn a_preset_timed_by_its_name_goes_on_an_adjustment_layer_around_the_cut() {
+    let root = tmp_dir("pack-timed");
+    let mut s = demo_with_library(&root);
+    let file = root.join("timed.prfpset");
+    let name = "Sample (Start 4 Frames Before Cut)";
+    std::fs::write(&file, SAMPLE_PRFPSET_XML.replace("Sample Black and White", name)).unwrap();
+    s.execute("presets.installPack", json!({"path": file.to_string_lossy()})).unwrap();
+    let cut = {
+        let t = &s.active_sequence().unwrap().video_tracks[0];
+        t.items.iter().find(|i| t.items.iter().any(|j| j.start == i.end())).unwrap().end()
+    };
+    let r = s.execute("presets.applyAtCut", json!({"preset": name, "time": cut.0})).unwrap();
+    let layer = ClipId(r["adjustmentLayer"][0].as_u64().expect("an adjustment layer"));
+    let (start, end) = {
+        let item = s.active_sequence().unwrap().find_item(layer).unwrap().1;
+        (item.start, item.end())
+    };
+    let frame = s.sequence_rate().tick_of(1);
+    assert!(start < cut && end > cut);
+    assert_eq!((cut - start).0 / frame.0, 4);
+    // asking for the clips still means the clips
+    let r = s.execute("presets.applyAtCut", json!({"preset": name, "time": cut.0, "adjustment": false})).unwrap();
+    assert!(r["applied"].is_array(), "{r}");
+    let _ = std::fs::remove_dir_all(root);
+}

@@ -751,6 +751,9 @@ fn build_effects() -> Vec<EffectDef> {
                 fs("width", "Wave Width", 40.0, (1.0, 4000.0), (1.0, 400.0), "", 0),
                 ang("direction", "Direction", 90.0),
                 fs("speed", "Wave Speed", 1.0, (-100.0, 100.0), (-10.0, 10.0), "", 1),
+                ch("wave_type", "Wave Type", &["Sine", "Square", "Triangle", "Sawtooth", "Circle", "Semicircle", "Uncircle", "Noise", "Smooth Noise"], 0),
+                ch("pinning", "Pinning", &["None", "All Edges"], 0),
+                ang("phase", "Phase", 0.0),
             ],
         ),
         video(

@@ -11,6 +11,6 @@ description: Install and use Premiere Pro preset packs (.prfpset, transition pac
 4. Apply to the clips at a cut: place the playhead on the cut (or pass `seconds`/`frame`/`timecode`), then `presets.applyAtCut`:
    - one preset for both clips: `{preset}`;
    - seamless packs with an Out and an In preset: `{outPreset, inPreset}`;
-   - a pack that works on an adjustment layer: `{preset, adjustment: true, adjustmentSeconds: 1}`.
+   - a pack that works on an adjustment layer: `{preset, adjustment: true}`; presets whose name says their timing ("Start 4 Frames Before Cut") are placed that way by themselves.
 5. Check with `render_frame` at the middle of the cut and a few frames before and after. If it looks wrong, `edit.undo`, and say which effects were missing.
 6. Remove a pack with `presets.removePack {name}` when the user asks.

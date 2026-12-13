@@ -266,6 +266,25 @@ fn remove_pack(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({"removed": name, "scan": report.json()}))
 }
 
+/// Where a preset pack wants its adjustment layer, from the preset's name: frames before the cut,
+/// and frames after it when the name gives them ("Start 4 Frames Before Cut", "1 Frame Before 1
+/// Frame After").
+fn cut_timing(name: &str) -> Option<(u32, Option<u32>)> {
+    let lower = name.to_ascii_lowercase();
+    let words: Vec<&str> = lower.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let count = |word: &str| words.windows(3).find(|w| w[1].starts_with("frame") && w[2] == word).and_then(|w| w[0].parse::<u32>().ok()).filter(|n| *n <= 1000);
+    let before = count("before")?;
+    Some((before, count("after")))
+}
+
+/// The frame just past a preset's last keyframe, at the sequence's rate (0 without keyframes).
+fn keyframe_frames(s: &Session, name: &str) -> u32 {
+    let Some(preset) = s.presets.find(name) else { return 0 };
+    let last = preset.effects.iter().flat_map(|e| e.params.values()).flat_map(|p| p.keyframes.iter().map(|k| k.time.0)).max().unwrap_or(0);
+    let frame = s.sequence_rate().tick_of(1).0.max(1);
+    u32::try_from(last.max(0).saturating_add(frame - 1) / frame + 1).unwrap_or(0).min(10_000)
+}
+
 /// `presets.applyAtCut`: applies presets to the clips meeting at a cut (the playhead by default), or to an
 /// adjustment layer laid over it.
 fn apply_at_cut(s: &mut Session, p: &Value) -> Result<Value> {
@@ -289,11 +308,24 @@ fn apply_at_cut(s: &mut Session, p: &Value) -> Result<Value> {
     if outgoing.is_empty() && incoming.is_empty() {
         return Err(bad("presets.applyAtCut", "no clip starts or ends there: give `seconds`, `frame` or `timecode` of the cut, or move the playhead to it"));
     }
-    if bool_p(p, "adjustment").unwrap_or(false) {
+    // A preset named for adjustment-layer timing ("Start 4 Frames Before Cut") goes on a layer
+    // placed that way, unless the caller says otherwise.
+    let timing = both.and_then(cut_timing);
+    if bool_p(p, "adjustment").unwrap_or(timing.is_some()) {
         let name = both.ok_or_else(|| bad("presets.applyAtCut", "an adjustment layer takes one `preset`"))?;
-        let seconds = p.get("adjustmentSeconds").and_then(Value::as_f64).filter(|v| *v > 0.0).unwrap_or(1.0);
-        let length = Tick::from_seconds_f64(seconds);
-        let start = (at - length / 2).max(Tick::ZERO);
+        let asked = p.get("adjustmentSeconds").and_then(Value::as_f64).filter(|v| *v > 0.0);
+        let (length, start) = match timing {
+            Some((before, after)) => {
+                let rate = s.sequence_rate();
+                let frames = after.map(|a| before + a).unwrap_or_else(|| (before * 2).max(keyframe_frames(s, name)));
+                (asked.map(Tick::from_seconds_f64).unwrap_or_else(|| rate.tick_of(i64::from(frames))), at - rate.tick_of(i64::from(before)))
+            }
+            None => {
+                let length = Tick::from_seconds_f64(asked.unwrap_or(1.0));
+                (length, at - length / 2)
+            }
+        };
+        let (seconds, start) = (length.seconds(), start.max(Tick::ZERO));
         let item = s.execute("file.newAdjustmentLayer", json!({ "seconds": seconds }))?["item"]
             .as_u64()
             .ok_or_else(|| EngineError::Other("no adjustment layer was made".into()))?;
