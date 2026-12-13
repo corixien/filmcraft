@@ -140,6 +140,21 @@ mod native {
             .or_else(|| claude::find_program("filmcraft-cli"))
     }
 
+    /// The installed preset files (transition and effect packs): their folder names in the preset tree
+    /// and how many presets each holds, so Claude Code knows what there is without being told.
+    fn preset_packs(app: &FilmcraftApp) -> Vec<serde_json::Value> {
+        app.session
+            .presets
+            .library_entries()
+            .into_iter()
+            .map(|(file, names)| {
+                let folders: std::collections::BTreeSet<&str> = names.iter().filter_map(|n| n.rsplit_once(" ▸ ").map(|(folder, _)| folder)).collect();
+                let file = std::path::Path::new(&file).file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or(file.clone());
+                json!({"file": file, "folders": folders, "presets": names.len()})
+            })
+            .collect()
+    }
+
     /// What Claude Code is told about the open project, as JSON.
     fn session_info(app: &FilmcraftApp, folder: &std::path::Path) -> serde_json::Value {
         let status = app.agents.status();
@@ -150,6 +165,7 @@ mod native {
                 "saved": app.session.path.is_some(),
                 "unsavedChanges": app.session.is_dirty(),
             },
+            "presetPacks": preset_packs(app),
             "claudeStartedIn": folder.display().to_string(),
             "agentLinkPort": status.port,
             "note": "path is null while the project has never been saved; save it with the file.save / file.saveAs commands.",
